@@ -1,20 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isUserOnboarded } from '../lib/users';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const { login, loading } = useAuth();
+  const { user, login, loading } = useAuth();
   const navigate = useNavigate();
+
+  // Redirect zodra user in context staat. Alleen écht nieuwe gebruikers → onboarding.
+  useEffect(() => {
+    if (!loading && user) {
+      navigate(isUserOnboarded(user) ? '/dashboard' : '/onboarding', { replace: true });
+    }
+  }, [user, loading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      await login(email);
-      navigate('/dashboard');
+      await login(email, password);
+      // Navigatie gebeurt via useEffect zodra user gezet is
     } catch (err) {
       setError('Inloggen mislukt. Controleer je gegevens.');
     }

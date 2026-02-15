@@ -15,7 +15,7 @@ const Register: React.FC = () => {
     e.preventDefault();
     setError('');
     try {
-      await register(email, name);
+      await register(email, password, name);
       navigate('/onboarding');
     } catch (err) {
       setError('Er is iets misgegaan. Probeer het opnieuw.');

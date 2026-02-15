@@ -1,15 +1,23 @@
 export type Category = 'Slaap' | 'Voeding' | 'Beweging' | 'Mindset';
 export type ProgramType = '4weeks' | '8weeks' | null;
 
+export interface GoalData {
+  goal: string;
+  progress: number; // 0-100
+}
+
+/** App user (uid komt uit Firebase Auth) */
 export interface User {
   uid: string;
   email: string;
   displayName: string;
   program: ProgramType;
   onboardingComplete: boolean;
-  completedCards: string[]; // IDs
-  completedExercises: string[]; // IDs
-  favoriteTips: string[]; // IDs
+  startDate?: string; // ISO
+  createdAt?: string; // ISO
+  completedCards: string[];
+  completedExercises: string[];
+  favoriteTips: string[];
   goals: {
     Slaap: GoalData;
     Voeding: GoalData;
@@ -18,9 +26,23 @@ export interface User {
   };
 }
 
-export interface GoalData {
-  goal: string;
-  progress: number; // 0-100
+/** Firestore document: users/{uid} — sluit aan op jouw schema */
+export interface UserDoc {
+  email: string;
+  displayName: string;
+  program: ProgramType;
+  onboardingComplete: boolean;
+  startDate: string; // ISO of Timestamp
+  createdAt: string;
+  goals: {
+    Slaap: GoalData;
+    Voeding: GoalData;
+    Beweging: GoalData;
+    Mindset: GoalData;
+  };
+  completedCards: string[];
+  completedExercises: string[];
+  favorites: string[]; // in de app: favoriteTips
 }
 
 export interface KnowledgeCard {

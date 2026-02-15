@@ -1,12 +1,22 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import { auth } from '../lib/firebase';
+import { getUser, updateUser, setUser as setUserDoc } from '../lib/users';
 import { User, ProgramType, GoalData } from '../types';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  register: (email: string, name: string) => Promise<void>;
-  login: (email: string) => Promise<void>;
-  logout: () => void;
+  register: (email: string, password: string, name: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   updateUserProgram: (program: ProgramType) => void;
   updateUserGoals: (goals: User['goals']) => void;
   updateGoalProgress: (category: keyof User['goals'], progress: number) => void;
@@ -17,7 +27,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Initial empty user structure
 const INITIAL_GOALS = {
   Slaap: { goal: '', progress: 0 },
   Voeding: { goal: '', progress: 0 },
@@ -29,138 +38,174 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Simulate checking local storage for a session
-    const storedUser = localStorage.getItem('flo2_user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem('flo2_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('flo2_user');
-    }
-  }, [user]);
-
-  const register = async (email: string, name: string) => {
-    setLoading(true);
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 800));
-    const newUser: User = {
-      uid: 'user_' + Date.now(),
-      email,
-      displayName: name,
+  const createFallbackUser = useCallback((fbUser: FirebaseUser): User => {
+    const now = new Date().toISOString();
+    return {
+      uid: fbUser.uid,
+      email: fbUser.email ?? '',
+      displayName: fbUser.displayName ?? fbUser.email ?? '',
       program: null,
-      onboardingComplete: false,
+      onboardingComplete: true,
+      startDate: now,
+      createdAt: now,
       completedCards: [],
       completedExercises: [],
       favoriteTips: [],
-      goals: INITIAL_GOALS
+      goals: INITIAL_GOALS,
     };
-    setUser(newUser);
-    setLoading(false);
-  };
+  }, []);
 
-  const login = async (email: string) => {
-    setLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    // In a real app, verify password. Here, just look for matching stored user or create a session
-    // For demo purposes, if storage is empty, we create a mock user
-    if (!user) {
-         const mockUser: User = {
-            uid: 'demo_user',
-            email,
-            displayName: email.split('@')[0],
-            program: '4weeks',
-            onboardingComplete: true,
-            completedCards: ['c1'], // Mock some progress
-            completedExercises: [],
-            favoriteTips: [],
-            goals: {
-                Slaap: { goal: '7 uur slapen', progress: 50 },
-                Voeding: { goal: '2 liter water', progress: 30 },
-                Beweging: { goal: '3x sporten', progress: 80 },
-                Mindset: { goal: 'Meditatie', progress: 20 },
-            }
-        };
-        setUser(mockUser);
-    }
-    setLoading(false);
-  };
-
-  const logout = () => {
-    setUser(null);
-  };
-
-  const updateUserProgram = (program: ProgramType) => {
-    if (user) {
-      setUser({ ...user, program, onboardingComplete: true });
-    }
-  };
-
-  const updateUserGoals = (goals: User['goals']) => {
-    if (user) {
-      setUser({ ...user, goals });
-    }
-  };
-
-  const updateGoalProgress = (category: keyof User['goals'], progress: number) => {
-    if (user) {
-      setUser({
-        ...user,
-        goals: {
-          ...user.goals,
-          [category]: { ...user.goals[category], progress }
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
+      if (!fbUser) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        let appUser = await getUser(fbUser.uid);
+        if (!appUser) {
+          const fallback = createFallbackUser(fbUser);
+          await setUserDoc(fallback);
+          appUser = fallback;
         }
-      });
+        setUser(appUser);
+      } catch {
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+    });
+    return () => unsubscribe();
+  }, [createFallbackUser]);
+
+  const register = useCallback(async (email: string, password: string, name: string) => {
+    setLoading(true);
+    try {
+      const { user: fbUser } = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(fbUser, { displayName: name });
+      const fallbackUser: User = createFallbackUser({ ...fbUser, displayName: name });
+      await setUserDoc(fallbackUser);
+      setUser(fallbackUser);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [createFallbackUser]);
 
-  const toggleCardCompletion = (cardId: string) => {
-    if (!user) return;
-    const exists = user.completedCards.includes(cardId);
-    const newCompleted = exists
-      ? user.completedCards.filter(id => id !== cardId)
-      : [...user.completedCards, cardId];
-    setUser({ ...user, completedCards: newCompleted });
-  };
+  const login = useCallback(async (email: string, password: string) => {
+    setLoading(true);
+    try {
+      const { user: fbUser } = await signInWithEmailAndPassword(auth, email, password);
+      let appUser = await getUser(fbUser.uid);
+      if (!appUser) {
+        const fallback = createFallbackUser(fbUser);
+        await setUserDoc(fallback);
+        appUser = fallback;
+      }
+      setUser(appUser);
+    } finally {
+      setLoading(false);
+    }
+  }, [createFallbackUser]);
 
-  const toggleExerciseCompletion = (exerciseId: string) => {
-    if (!user) return;
-    const exists = user.completedExercises.includes(exerciseId);
-    const newCompleted = exists
-        ? user.completedExercises.filter(id => id !== exerciseId)
+  const logout = useCallback(async () => {
+    await signOut(auth);
+    setUser(null);
+  }, []);
+
+  const persistUser = useCallback((next: User) => {
+    setUser(next);
+    updateUser(next.uid, {
+      program: next.program,
+      onboardingComplete: next.onboardingComplete,
+      goals: next.goals,
+      completedCards: next.completedCards,
+      completedExercises: next.completedExercises,
+      favoriteTips: next.favoriteTips,
+    }).catch(() => {});
+  }, []);
+
+  const updateUserProgram = useCallback(
+    (program: ProgramType) => {
+      if (user) persistUser({ ...user, program, onboardingComplete: true });
+    },
+    [user, persistUser]
+  );
+
+  const updateUserGoals = useCallback(
+    (goals: User['goals']) => {
+      if (user) persistUser({ ...user, goals });
+    },
+    [user, persistUser]
+  );
+
+  const updateGoalProgress = useCallback(
+    (category: keyof User['goals'], progress: number) => {
+      if (user) {
+        persistUser({
+          ...user,
+          goals: {
+            ...user.goals,
+            [category]: { ...user.goals[category], progress },
+          },
+        });
+      }
+    },
+    [user, persistUser]
+  );
+
+  const toggleCardCompletion = useCallback(
+    (cardId: string) => {
+      if (!user) return;
+      const exists = user.completedCards.includes(cardId);
+      const newCompleted = exists
+        ? user.completedCards.filter((id) => id !== cardId)
+        : [...user.completedCards, cardId];
+      persistUser({ ...user, completedCards: newCompleted });
+    },
+    [user, persistUser]
+  );
+
+  const toggleExerciseCompletion = useCallback(
+    (exerciseId: string) => {
+      if (!user) return;
+      const exists = user.completedExercises.includes(exerciseId);
+      const newCompleted = exists
+        ? user.completedExercises.filter((id) => id !== exerciseId)
         : [...user.completedExercises, exerciseId];
-    setUser({ ...user, completedExercises: newCompleted });
-  };
+      persistUser({ ...user, completedExercises: newCompleted });
+    },
+    [user, persistUser]
+  );
 
-  const toggleFavoriteTip = (tipId: string) => {
+  const toggleFavoriteTip = useCallback(
+    (tipId: string) => {
       if (!user) return;
       const exists = user.favoriteTips.includes(tipId);
       const newFavs = exists
-          ? user.favoriteTips.filter(id => id !== tipId)
-          : [...user.favoriteTips, tipId];
-      setUser({ ...user, favoriteTips: newFavs });
-  };
+        ? user.favoriteTips.filter((id) => id !== tipId)
+        : [...user.favoriteTips, tipId];
+      persistUser({ ...user, favoriteTips: newFavs });
+    },
+    [user, persistUser]
+  );
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      register,
-      login,
-      logout,
-      updateUserProgram,
-      updateUserGoals,
-      updateGoalProgress,
-      toggleCardCompletion,
-      toggleExerciseCompletion,
-      toggleFavoriteTip
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        register,
+        login,
+        logout,
+        updateUserProgram,
+        updateUserGoals,
+        updateGoalProgress,
+        toggleCardCompletion,
+        toggleExerciseCompletion,
+        toggleFavoriteTip,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

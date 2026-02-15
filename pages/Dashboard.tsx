@@ -8,19 +8,34 @@ import { BookOpen, Activity, Utensils, Target, CheckCircle2 } from 'lucide-react
 const Dashboard: React.FC = () => {
   const { user, toggleCardCompletion } = useAuth();
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className="text-gray-500">Laden...</p>
+      </div>
+    );
+  }
+
+  const displayName = (user.displayName || user.email || '').trim();
+  const firstName = displayName ? displayName.split(/\s+/)[0] : null;
+  const goals = user.goals && typeof user.goals === 'object' ? user.goals : {
+    Slaap: { goal: '', progress: 0 },
+    Voeding: { goal: '', progress: 0 },
+    Beweging: { goal: '', progress: 0 },
+    Mindset: { goal: '', progress: 0 },
+  };
 
   // Mocking the current day calculation - assuming day 3 for demo
-  const currentDay = 3; 
+  const currentDay = 3;
   const currentWeek = 1;
-  
+
   // Find today's card
   const todaysCard = KNOWLEDGE_CARDS.find(c => c.day === currentDay);
-  const isCardCompleted = todaysCard ? user.completedCards.includes(todaysCard.id) : false;
+  const isCardCompleted = todaysCard ? (user.completedCards || []).includes(todaysCard.id) : false;
 
   // Calculate weekly progress
   const weeklyCards = KNOWLEDGE_CARDS.slice(0, 7);
-  const completedWeekly = weeklyCards.filter(c => user.completedCards.includes(c.id)).length;
+  const completedWeekly = weeklyCards.filter(c => (user.completedCards || []).includes(c.id)).length;
   const progressPercentage = (completedWeekly / 7) * 100;
 
   return (
@@ -28,7 +43,7 @@ const Dashboard: React.FC = () => {
       {/* Welcome Header */}
       <div>
         <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
-          Welkom terug, <span className="text-green-600">{user.displayName.split(' ')[0]}</span>!
+          Welkom terug{firstName ? <>, <span className="text-green-600">{firstName}</span>!</> : '!'}
         </h1>
         <p className="text-gray-500 mt-1">Week {currentWeek}, Dag {currentDay}</p>
       </div>
@@ -123,8 +138,8 @@ const Dashboard: React.FC = () => {
                <Link to="/doelen" className="text-xs text-green-600 font-medium hover:underline">Bekijk alles</Link>
             </div>
             <div className="space-y-4">
-              {Object.entries(user.goals).map(([key, d]) => {
-                const data = d as GoalData;
+              {Object.entries(goals).map(([key, d]) => {
+                const data = (d || { goal: '', progress: 0 }) as GoalData;
                 return (
                   <div key={key}>
                     <div className="flex justify-between text-xs mb-1">

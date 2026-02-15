@@ -1,17 +1,26 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isUserOnboarded } from '../lib/users';
 import { LayoutDashboard, BookOpen, Activity, Utensils, Target, LogOut, Menu, X } from 'lucide-react';
 
 const Layout: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <p className="text-gray-500">Laden...</p>
+      </div>
+    );
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (!user.onboardingComplete) {
+  if (!isUserOnboarded(user)) {
     return <Navigate to="/onboarding" replace />;
   }
 

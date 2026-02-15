@@ -1,79 +1,122 @@
 import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isUserOnboarded } from '../lib/users';
 import { ProgramType } from '../types';
-import { CheckCircle } from 'lucide-react';
+import { CheckCircle, Zap, Leaf } from 'lucide-react';
+
+const PROGRAMS = [
+  {
+    id: '4weeks' as const,
+    title: '4 Weken Kickstart',
+    tagline: 'Snel resultaat',
+    description: 'Een intensief programma om snel resultaat te zien en de basis te leggen voor een gezonde leefstijl.',
+    duration: '4 weken',
+    icon: Zap,
+    highlight: 'Ideaal als je een duwtje in de rug wilt',
+  },
+  {
+    id: '8weeks' as const,
+    title: '8 Weken Transformatie',
+    tagline: 'Meest gekozen',
+    description: 'Ons populairste programma voor duurzame gedragsverandering en diepgaande resultaten.',
+    duration: '8 weken',
+    icon: Leaf,
+    highlight: 'Voor blijvende verandering in leefstijl',
+  },
+];
 
 const Onboarding: React.FC = () => {
-  const { user, updateUserProgram } = useAuth();
+  const { user, loading, updateUserProgram } = useAuth();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<ProgramType>(null);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-green-50 to-white flex items-center justify-center">
+        <p className="text-gray-500">Laden...</p>
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
-  // If already onboarded, go to dashboard
-  if (user.onboardingComplete) return <Navigate to="/dashboard" replace />;
+  if (isUserOnboarded(user)) return <Navigate to="/dashboard" replace />;
 
   const handleComplete = () => {
     if (selected) {
       updateUserProgram(selected);
-      navigate('/doelen'); // First time users go to goal setting
+      navigate('/doelen');
     }
   };
 
   return (
-    <div className="min-h-screen bg-white py-12 px-4 sm:px-6 lg:px-8 flex flex-col items-center">
+    <div className="min-h-screen bg-gradient-to-b from-green-50 to-white py-10 px-4 sm:px-6 lg:px-8 flex flex-col items-center">
       <div className="max-w-3xl w-full">
-        <div className="text-center mb-12">
-          <h1 className="text-3xl font-bold text-gray-900">Kies jouw programma</h1>
-          <p className="text-gray-500 mt-3 text-lg">
-            Welk tempo past het beste bij jouw doelen?
+        {/* Header */}
+        <div className="text-center mb-10">
+          <p className="text-green-600 font-medium text-sm uppercase tracking-wide mb-2">
+            Stap 1 van 2
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900">
+            Welkom{user.displayName ? `, ${user.displayName}` : ''}
+          </h1>
+          <p className="text-gray-600 mt-3 text-lg max-w-xl mx-auto">
+            Kies het programma dat het beste past bij jouw doelen. Je kunt later altijd je voortgang bekijken.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6 mb-12">
-          {/* Option 1 */}
-          <div
-            onClick={() => setSelected('4weeks')}
-            className={`cursor-pointer rounded-2xl border-2 p-6 transition-all relative
-              ${selected === '4weeks' ? 'border-green-500 bg-green-50 shadow-md' : 'border-gray-200 hover:border-green-200'}
-            `}
-          >
-            {selected === '4weeks' && (
-              <div className="absolute top-4 right-4 text-green-600">
-                <CheckCircle size={24} fill="currentColor" className="text-white" />
-              </div>
-            )}
-            <h3 className="text-xl font-bold text-gray-900">4 Weken Kickstart</h3>
-            <p className="text-gray-600 mt-2">
-              Een intensief programma om snel resultaat te zien en de basis te leggen voor een gezonde leefstijl.
-            </p>
-          </div>
-
-          {/* Option 2 */}
-          <div
-            onClick={() => setSelected('8weeks')}
-            className={`cursor-pointer rounded-2xl border-2 p-6 transition-all relative
-              ${selected === '8weeks' ? 'border-green-500 bg-green-50 shadow-md' : 'border-gray-200 hover:border-green-200'}
-            `}
-          >
-            {selected === '8weeks' && (
-              <div className="absolute top-4 right-4 text-green-600">
-                <CheckCircle size={24} fill="currentColor" className="text-white" />
-              </div>
-            )}
-            <h3 className="text-xl font-bold text-gray-900">8 Weken Transformatie</h3>
-            <p className="text-gray-600 mt-2">
-              Ons meest gekozen programma voor duurzame gedragsverandering en diepgaande resultaten.
-            </p>
-          </div>
+        {/* Program cards */}
+        <div className="grid md:grid-cols-2 gap-5 mb-10">
+          {PROGRAMS.map((program) => {
+            const Icon = program.icon;
+            const isSelected = selected === program.id;
+            return (
+              <button
+                key={program.id}
+                type="button"
+                onClick={() => setSelected(program.id)}
+                className={`text-left rounded-2xl border-2 p-6 transition-all relative overflow-hidden
+                  ${isSelected
+                    ? 'border-green-500 bg-white shadow-lg ring-2 ring-green-500/20'
+                    : 'border-gray-200 bg-white hover:border-green-300 hover:shadow-md'
+                  }
+                `}
+              >
+                {isSelected && (
+                  <div className="absolute top-4 right-4 text-green-600">
+                    <CheckCircle size={26} strokeWidth={2.5} />
+                  </div>
+                )}
+                <div className={`inline-flex items-center justify-center w-12 h-12 rounded-xl mb-4 ${isSelected ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-600'}`}>
+                  <Icon size={24} />
+                </div>
+                <span className="text-xs font-semibold text-green-600 uppercase tracking-wide">
+                  {program.tagline}
+                </span>
+                <h3 className="text-xl font-bold text-gray-900 mt-1">
+                  {program.title}
+                </h3>
+                <p className="text-sm text-gray-500 mt-1">
+                  {program.duration}
+                </p>
+                <p className="text-gray-600 mt-3 leading-relaxed">
+                  {program.description}
+                </p>
+                <p className="text-sm text-green-700 font-medium mt-3">
+                  {program.highlight}
+                </p>
+              </button>
+            );
+          })}
         </div>
 
+        {/* CTA */}
         <button
+          type="button"
           onClick={handleComplete}
           disabled={!selected}
-          className="w-full bg-green-600 text-white text-lg font-semibold py-4 rounded-xl hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full bg-green-600 text-white text-lg font-semibold py-4 rounded-xl hover:bg-green-700 active:bg-green-800 transition disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-green-600/25"
         >
-          Start Mijn Programma
+          Doorgaan naar doelen
         </button>
       </div>
     </div>

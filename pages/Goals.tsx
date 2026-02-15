@@ -16,8 +16,15 @@ const Goals: React.FC = () => {
 
   if (!user) return null;
 
+  const goals = user.goals && typeof user.goals === 'object' ? user.goals : {
+    Slaap: { goal: '', progress: 0 },
+    Voeding: { goal: '', progress: 0 },
+    Beweging: { goal: '', progress: 0 },
+    Mindset: { goal: '', progress: 0 },
+  };
+
   // Check if user has empty goals to trigger wizard
-  const hasEmptyGoals = !user.goals.Slaap.goal; 
+  const hasEmptyGoals = !(goals.Slaap && goals.Slaap.goal);
   const showWizard = hasEmptyGoals || wizardStep > 0;
 
   const categories = ['Slaap', 'Voeding', 'Beweging', 'Mindset'] as const;
@@ -114,8 +121,8 @@ const Goals: React.FC = () => {
 
   const saveEdit = (cat: keyof User['goals']) => {
     if (tempGoalText.trim()) {
-      const updatedGoals = { ...user.goals };
-      updatedGoals[cat].goal = tempGoalText;
+      const updatedGoals = { ...goals };
+      updatedGoals[cat] = { ...updatedGoals[cat], goal: tempGoalText };
       updateUserGoals(updatedGoals);
     }
     setIsEditing(null);
@@ -125,8 +132,8 @@ const Goals: React.FC = () => {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Mijn Doelen</h1>
       <div className="grid gap-6">
-        {(Object.keys(user.goals) as Array<keyof User['goals']>).map((category) => {
-          const goalData = user.goals[category];
+        {(Object.keys(goals) as Array<keyof User['goals']>).map((category) => {
+          const goalData = goals[category] || { goal: '', progress: 0 };
           
           return (
             <div key={category} className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
